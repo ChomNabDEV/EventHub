@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class EventController extends Controller
@@ -58,6 +59,9 @@ class EventController extends Controller
 
         $event = new Event();
         $event->fill($validated);
+        // Explicitly persist submitted pricing, even on installs with an older fillable list.
+        $event->ticket_price = $validated['ticket_price'] ?? 0;
+        $event->ticket_currency = $validated['ticket_currency'] ?? 'USD';
         $event->user_id = Auth::id();
         $event->organization_id = Organization::query()->where('owner_id', Auth::id())->value('id');
         $event->slug = $this->uniqueSlug($validated['title']);
@@ -86,6 +90,9 @@ class EventController extends Controller
         unset($validated['banner_image']);
 
         $event->fill($validated);
+        // Explicitly persist submitted pricing, even on installs with an older fillable list.
+        $event->ticket_price = $validated['ticket_price'] ?? $event->ticket_price ?? 0;
+        $event->ticket_currency = $validated['ticket_currency'] ?? $event->ticket_currency ?? 'USD';
         $event->slug = $this->uniqueSlug($validated['title'], $event->id);
 
         if ($banner) {
@@ -132,7 +139,7 @@ class EventController extends Controller
             ? max(1, $event->registrations()->whereIn('status', ['registered', 'checked_in'])->count())
             : 1;
 
-        return $request->validate([
+        $data = $request->validate([
             'title' => ['required', 'string', 'max:180'],
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],
             'summary' => ['nullable', 'string', 'max:300'],
@@ -142,9 +149,37 @@ class EventController extends Controller
             'starts_at' => ['required', 'date'],
             'ends_at' => ['nullable', 'date', 'after:starts_at'],
             'capacity' => ['required', 'integer', 'min:'.$minimumCapacity, 'max:1000000'],
+            // Keep these optional at the HTTP layer for compatibility with older
+            // clients/tests; the admin form always submits both values.
+            'ticket_price' => ['sometimes', 'required', 'numeric', 'min:0', 'max:9999999999.99'],
+            'ticket_currency' => ['sometimes', 'required', Rule::in(['USD', 'KHR'])],
             'status' => ['required', Rule::in(['draft', 'published', 'cancelled'])],
             'banner_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
         ]);
+
+        $data['ticket_price'] = $data['ticket_price'] ?? ($event?->ticket_price ?? 0);
+        $data['ticket_currency'] = $data['ticket_currency'] ?? ($event?->ticket_currency ?? 'USD');
+
+        $price = (float) $data['ticket_price'];
+        if ($price > 0 && $data['ticket_currency'] === 'USD' && $price < 0.01) {
+            throw ValidationException::withMessages([
+                'ticket_price' => 'USD ticket prices must be at least $0.01.',
+            ]);
+        }
+
+        if ($price > 0 && $data['ticket_currency'] === 'KHR' && ($price < 100 || floor($price) !== $price)) {
+            throw ValidationException::withMessages([
+                'ticket_price' => 'KHR ticket prices must be whole numbers of at least 100៛.',
+            ]);
+        }
+
+        if ($event && $event->registrations()->exists() && $data['ticket_currency'] !== $event->ticket_currency) {
+            throw ValidationException::withMessages([
+                'ticket_currency' => 'Ticket currency cannot be changed after guests have registered. Change the price only, or create a new event for a different currency.',
+            ]);
+        }
+
+        return $data;
     }
 
     private function uniqueSlug(string $title, ?int $ignoreId = null): string

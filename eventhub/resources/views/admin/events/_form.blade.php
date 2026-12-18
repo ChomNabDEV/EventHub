@@ -46,6 +46,21 @@
             @if ($isEdit)
                 <div class="capacity-note"><span>Currently registered</span><strong>{{ number_format($event->active_registrations_count ?? 0) }} / {{ number_format($event->capacity) }}</strong></div>
             @endif
+            <div class="field-group">
+                <label for="ticket_price">Ticket price <span class="required-mark">*</span></label>
+                <input id="ticket_price" name="ticket_price" type="number" min="0" max="9999999999.99" step="0.01" value="{{ old('ticket_price', $event?->ticket_price ?? 0) }}" required inputmode="decimal">
+                <small>Enter 0 for free entry. Paid tickets are collected from guests separately from your EventHub subscription.</small>
+                @error('ticket_price')<span class="field-error">{{ $message }}</span>@enderror
+            </div>
+            <div class="field-group">
+                <label for="ticket_currency">Ticket currency <span class="required-mark">*</span></label>
+                <select id="ticket_currency" name="ticket_currency" required>
+                    <option value="USD" @selected(old('ticket_currency', $event?->ticket_currency ?? 'USD') === 'USD')>USD — US Dollar</option>
+                    <option value="KHR" @selected(old('ticket_currency', $event?->ticket_currency ?? 'USD') === 'KHR')>KHR — Cambodian Riel</option>
+                </select>
+                <small>KHR prices must be whole numbers of at least 100៛. Currency cannot change after guests register.</small>
+                @error('ticket_currency')<span class="field-error">{{ $message }}</span>@enderror
+            </div>
         </section>
         <section class="form-guidance"><div class="guidance-icon">✦</div><strong>Ready for a great event?</strong><p>Double-check the date, venue, and capacity before publishing. You can save as a draft and finish the details later.</p></section>
         <div class="form-actions"><button type="submit" class="button button-primary button-wide">{{ $isEdit ? 'Save changes' : 'Create event' }} <span>→</span></button><a href="{{ route('admin.events.index') }}" class="button button-secondary button-wide">Cancel</a></div>

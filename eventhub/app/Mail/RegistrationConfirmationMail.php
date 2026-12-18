@@ -15,8 +15,12 @@ class RegistrationConfirmationMail extends Mailable
 
     public function __construct(
         public Registration $registration,
-        public string $locale = 'en',
+        string $locale = 'en',
     ) {
+        // Use Laravel Mailable's inherited locale property. Do not redeclare it
+        // with a type: PHP requires compatibility with the parent property.
+        $this->locale = $locale;
+
         $this->registration->loadMissing('event');
     }
 
@@ -33,7 +37,10 @@ class RegistrationConfirmationMail extends Mailable
     {
         return new Content(
             view: 'emails.registration-confirmation',
-            with: ['registration' => $this->registration, 'locale' => $this->locale],
+            with: [
+                'registration' => $this->registration,
+                'locale' => $this->locale,
+            ],
         );
     }
 }

@@ -17,8 +17,11 @@ class EventReminderMail extends Mailable
     public function __construct(
         public Registration $registration,
         public Event $event,
-        public string $locale = 'en',
+        string $locale = 'en',
     ) {
+        // Use Laravel Mailable's inherited locale property instead of
+        // redeclaring a typed $locale property on the child class.
+        $this->locale = $locale;
     }
 
     public function envelope(): Envelope
@@ -34,7 +37,11 @@ class EventReminderMail extends Mailable
     {
         return new Content(
             view: 'emails.event-reminder',
-            with: ['registration' => $this->registration, 'event' => $this->event, 'locale' => $this->locale],
+            with: [
+                'registration' => $this->registration,
+                'event' => $this->event,
+                'locale' => $this->locale,
+            ],
         );
     }
 }
